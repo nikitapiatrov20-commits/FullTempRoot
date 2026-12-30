@@ -16,8 +16,8 @@ android {
         applicationId = "dev.temproot"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.4"
+        versionCode = 3
+        versionName = "0.5"
     }
 
     buildFeatures { compose = true }

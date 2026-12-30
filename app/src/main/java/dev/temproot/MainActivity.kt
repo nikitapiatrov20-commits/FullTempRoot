@@ -38,6 +38,17 @@ data class DeviceReport(
 
 data class LogEntry(val level: String, val message: String, val detail: String = "", val timestamp: String = nowLabel())
 
+data class KernelProfile(
+    val id: String,
+    val manufacturer: String,
+    val model: String,
+    val android: String,
+    val kernelReleasePrefix: String,
+    val classification: String,
+    val rootCompatibility: String,
+    val notes: String
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,9 +60,11 @@ class MainActivity : ComponentActivity() {
             )) {
                 var report by remember { mutableStateOf(scanDevice()) }
                 var logs by remember { mutableStateOf(initialDiagnosticLog(report)) }
+                val profiles = remember { loadKernelProfiles(this@MainActivity) }
                 TempRootApp(
                     report = report,
                     logs = logs,
+                    profiles = profiles,
                     onRefresh = {
                         logs = logs + LogEntry("INFO", "Device scan started", timestamp = nowLabel())
                         val refreshed = scanDevice()
@@ -75,6 +88,37 @@ private fun readRootStatus(): String {
         else -> "No common su binary detected (root may still exist)"
     }
 }
+
+private fun loadKernelProfiles(context: android.content.Context): List<KernelProfile> {
+    return try {
+        val json = context.assets.open("kernel_profiles_catalog.json")
+            .bufferedReader().use { it.readText() }
+        val profiles = org.json.JSONObject(json).getJSONArray("profiles")
+        buildList {
+            for (index in 0 until profiles.length()) {
+                val item = profiles.getJSONObject(index)
+                add(KernelProfile(
+                    id = item.optString("id"),
+                    manufacturer = item.optString("manufacturer"),
+                    model = item.optString("model"),
+                    android = item.optString("android"),
+                    kernelReleasePrefix = item.optString("kernelReleasePrefix"),
+                    classification = item.optString("classification", "unknown"),
+                    rootCompatibility = item.optString("rootCompatibility", "unknown"),
+                    notes = item.optString("notes")
+                ))
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private fun matchKernelProfile(report: DeviceReport, profiles: List<KernelProfile>): KernelProfile? =
+    profiles.firstOrNull { profile ->
+        report.kernel.startsWith(profile.kernelReleasePrefix) &&
+            report.model.contains(profile.model, ignoreCase = true)
+    }
 
 private fun nowLabel(): String =
     java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
@@ -105,7 +149,7 @@ private fun scanDevice(): DeviceReport {
 }
 
 @Composable
-private fun TempRootApp(report: DeviceReport, logs: List<LogEntry>, onRefresh: () -> Unit) {
+private fun TempRootApp(report: DeviceReport, logs: List<LogEntry>, profiles: List<KernelProfile>, onRefresh: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     Scaffold(
         containerColor = Bg,
@@ -116,7 +160,7 @@ private fun TempRootApp(report: DeviceReport, logs: List<LogEntry>, onRefresh: (
                 Spacer(Modifier.weight(1f))
                 Surface(color = Panel, shape = RoundedCornerShape(50),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
-                    Text("0.4", Modifier.padding(horizontal = 13.dp, vertical = 6.dp), color = Muted)
+                    Text("0.5", Modifier.padding(horizontal = 13.dp, vertical = 6.dp), color = Muted)
                 }
             }
         },
@@ -136,7 +180,7 @@ private fun TempRootApp(report: DeviceReport, logs: List<LogEntry>, onRefresh: (
         }
     ) { padding ->
         when (tab) {
-            0 -> HomeScreen(report, onRefresh, Modifier.padding(padding))
+            0 -> HomeScreen(report, profiles, onRefresh, Modifier.padding(padding))
             1 -> TkScreen(logs, Modifier.padding(padding))
             2 -> FixScreen(Modifier.padding(padding))
             else -> MoreScreen(Modifier.padding(padding))
@@ -145,7 +189,7 @@ private fun TempRootApp(report: DeviceReport, logs: List<LogEntry>, onRefresh: (
 }
 
 @Composable
-private fun HomeScreen(report: DeviceReport, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+private fun HomeScreen(report: DeviceReport, profiles: List<KernelProfile>, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboardManager.current
     val summary = "Device: ${report.manufacturer} ${report.model}\nAndroid: ${report.android} (API ${report.sdk})\nPatch: ${report.patch}\nKernel: ${report.kernel}\nABI: ${report.abi}\nRoot check: ${report.root}"
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
@@ -184,6 +228,7 @@ private fun HomeScreen(report: DeviceReport, onRefresh: () -> Unit, modifier: Mo
             MetricCard("Android", "Android ${report.android}", Modifier.weight(1f))
             MetricCard("Патч безопасности", report.patch, Modifier.weight(1f))
         }
+        KernelProfileCard(report = report, profiles = profiles)
         Surface(color = Panel, shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,6 +238,28 @@ private fun HomeScreen(report: DeviceReport, onRefresh: () -> Unit, modifier: Mo
                 OutlinedButton(onClick = { clipboard.setText(AnnotatedString(summary)) },
                     modifier = Modifier.fillMaxWidth()) { Text("Подготовить отчёт об устройстве") }
             }
+        }
+    }
+}
+
+@Composable
+private fun KernelProfileCard(report: DeviceReport, profiles: List<KernelProfile>) {
+    val matched = matchKernelProfile(report, profiles)
+    Surface(color = Panel, shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Профиль ядра", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (matched != null) {
+                Text("Найдено совпадение отпечатка устройства", color = Accent, fontWeight = FontWeight.SemiBold)
+                Text("${matched.manufacturer} ${matched.model} · Android ${matched.android}", color = Color.White)
+                Text("Root-совместимость: не проверена", color = Warning, fontWeight = FontWeight.SemiBold)
+                Text(matched.notes, color = Muted, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("Подтверждённый профиль не найден", color = Warning, fontWeight = FontWeight.SemiBold)
+                Text("Ядро распознано как ${report.kernel.substringBefore('-')}, но в локальном каталоге нет точного отпечатка этого устройства.",
+                    color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Text("Записей в локальном каталоге: ${profiles.size}", color = Muted, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -264,7 +331,7 @@ private fun MoreScreen(modifier: Modifier = Modifier) {
         Surface(color = Panel, shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("TempRoot 0.4", fontWeight = FontWeight.Bold)
+                Text("TempRoot 0.5", fontWeight = FontWeight.Bold)
                 Text("KernelSU ecosystem first · диагностика · TK · Fix Center", color = Muted)
                 Text("Поддержка KernelSU, KernelSU Next и SukiSU Ultra планируется через официальные совместимые интерфейсы.",
                     color = Muted, style = MaterialTheme.typography.bodySmall)

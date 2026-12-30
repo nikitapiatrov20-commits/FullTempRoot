@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "0.1",
+  "notice": "Observed device fingerprints are not proof of exploitability or root compatibility. Entries are identification records only.",
+  "profiles": [
+    {
+      "id": "honor-hey2-w09-android14-kernel-5.10.252",
+      "source": "User-provided TempRoot device diagnostics screenshot",
+      "manufacturer": "HONOR",
+      "model": "HEY2-W09",
+      "android": "14",
+      "api": 34,
+      "kernelReleasePrefix": "5.10.252-android12-9-00009",
+      "abi": "arm64-v8a",
+      "classification": "observed",
+      "rootCompatibility": "unknown",
+      "notes": "Observed on the project's first test device. No root method or manager compatibility has been verified."
+    }
+  ]
+}
