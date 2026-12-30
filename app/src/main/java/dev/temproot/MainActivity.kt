@@ -160,7 +160,7 @@ private fun TempRootApp(report: DeviceReport, logs: List<LogEntry>, profiles: Li
                 Spacer(Modifier.weight(1f))
                 Surface(color = Panel, shape = RoundedCornerShape(50),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
-                    Text("0.5", Modifier.padding(horizontal = 13.dp, vertical = 6.dp), color = Muted)
+                    Text("0.6", Modifier.padding(horizontal = 13.dp, vertical = 6.dp), color = Muted)
                 }
             }
         },
@@ -331,7 +331,7 @@ private fun MoreScreen(modifier: Modifier = Modifier) {
         Surface(color = Panel, shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("TempRoot 0.5", fontWeight = FontWeight.Bold)
+                Text("TempRoot 0.6", fontWeight = FontWeight.Bold)
                 Text("KernelSU ecosystem first · диагностика · TK · Fix Center", color = Muted)
                 Text("Поддержка KernelSU, KernelSU Next и SukiSU Ultra планируется через официальные совместимые интерфейсы.",
                     color = Muted, style = MaterialTheme.typography.bodySmall)
