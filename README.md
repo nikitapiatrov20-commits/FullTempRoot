@@ -1,32 +1,21 @@
-# TempRoot 0.3 — Diagnostics UI foundation
+# TempRoot 0.4 — diagnostics foundation
 
-Android diagnostics prototype for Android 10–16.
+Android diagnostics prototype targeting Android 10+ (minSdk 29).
 
-## Included in 0.3
-- Existing device diagnostics retained.
-- TK session log screen with copy-to-clipboard.
-- Fix Center reference catalog.
-- Developer Pain Statistics easter egg (broken walls: -10).
-- Main-screen entry point labelled “Создать TempRoot”.
-- KernelSU-family direction documented (KernelSU, KernelSU Next, SukiSU Ultra).
+## Changes in 0.4
+- App version metadata aligned to `0.4` (`versionCode = 2`).
+- TK now displays a session-backed list of diagnostic events with timestamps.
+- Refreshing device information appends a new scan to the TK log.
+- Log wording explicitly distinguishes diagnostics from successful root acquisition.
+- Existing UI, Fix Center reference entries, and Developer Pain Statistics are retained.
 
-## Build on GitHub Actions
+## Build with GitHub Actions
+The workflow installs JDK 17, Gradle 8.9, Android SDK Platform 35, and Build Tools 35.0.0.
+Push the source to `main`/`master`, or run **Build TempRoot APK** manually from the Actions tab.
+Download the `TempRoot-debug-APK` artifact from the completed workflow run.
 
-The repository workflow installs the build tools on the GitHub runner automatically:
-- JDK 17
-- Gradle 8.9
-- Android SDK Platform 35 and Build Tools 35.0.0
-
-To build:
-1. Upload/push this project to a GitHub repository.
-2. Open the repository's **Actions** tab.
-3. Select **Build TempRoot APK**.
-4. Press **Run workflow** (or push to `main` / `master`).
-5. Open the successful workflow run and download the **TempRoot-debug-APK** artifact.
-6. Extract the artifact ZIP; the installable file is `app-debug.apk`.
-
-The APK is produced by GitHub Actions. It is not included in this source archive.
-
-## Important scope
-
-The current build remains read-only. The “Создать TempRoot” entry prepares/copies a device report; it does not exploit vulnerabilities, bypass a bootloader, alter SELinux, patch a boot image, or install privileged code. TK currently logs actual diagnostics performed by this prototype; it is not yet connected to a root installer. Fix entries are reference templates, not claimed detections.
+## Current capability boundary
+This version is still a read-only diagnostics prototype. It does not obtain root, exploit vulnerabilities,
+bypass Android protections, modify system partitions, or install privileged code. The root indicator
+is heuristic and is not proof of root access. Fix Center entries are reference guidance, not live
+error detection. No exploit payloads or third-party executable components are included.

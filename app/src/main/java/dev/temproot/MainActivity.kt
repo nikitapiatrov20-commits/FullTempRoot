@@ -36,7 +36,7 @@ data class DeviceReport(
     val kernel: String, val abi: String, val root: String
 )
 
-data class LogEntry(val level: String, val message: String, val detail: String = "")
+data class LogEntry(val level: String, val message: String, val detail: String = "", val timestamp: String = nowLabel())
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +48,17 @@ class MainActivity : ComponentActivity() {
                 onSurface = Color.White, onSurfaceVariant = Muted, outline = Stroke
             )) {
                 var report by remember { mutableStateOf(scanDevice()) }
-                TempRootApp(report = report, onRefresh = { report = scanDevice() })
+                var logs by remember { mutableStateOf(initialDiagnosticLog(report)) }
+                TempRootApp(
+                    report = report,
+                    logs = logs,
+                    onRefresh = {
+                        logs = logs + LogEntry("INFO", "Device scan started", timestamp = nowLabel())
+                        val refreshed = scanDevice()
+                        report = refreshed
+                        logs = logs + diagnosticLogFor(refreshed)
+                    }
+                )
             }
         }
     }
@@ -66,6 +76,21 @@ private fun readRootStatus(): String {
     }
 }
 
+private fun nowLabel(): String =
+    java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+
+private fun diagnosticLogFor(report: DeviceReport): List<LogEntry> = listOf(
+    LogEntry("INFO", "Device information collected", "${report.manufacturer} ${report.model} · Android ${report.android} (API ${report.sdk})"),
+    LogEntry("INFO", "Kernel information collected", report.kernel),
+    LogEntry("INFO", "Supported ABIs collected", report.abi),
+    LogEntry("WARN", "Root status is heuristic", report.root),
+    LogEntry("INFO", "Read-only diagnostics completed", "No system modifications were performed")
+)
+
+private fun initialDiagnosticLog(report: DeviceReport): List<LogEntry> = listOf(
+    LogEntry("INFO", "Diagnostic session started", timestamp = nowLabel())
+) + diagnosticLogFor(report)
+
 private fun scanDevice(): DeviceReport {
     val kernel = try {
         BufferedReader(InputStreamReader(Runtime.getRuntime().exec("uname -r").inputStream))
@@ -80,7 +105,7 @@ private fun scanDevice(): DeviceReport {
 }
 
 @Composable
-private fun TempRootApp(report: DeviceReport, onRefresh: () -> Unit) {
+private fun TempRootApp(report: DeviceReport, logs: List<LogEntry>, onRefresh: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     Scaffold(
         containerColor = Bg,
@@ -91,7 +116,7 @@ private fun TempRootApp(report: DeviceReport, onRefresh: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Surface(color = Panel, shape = RoundedCornerShape(50),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
-                    Text("0.3", Modifier.padding(horizontal = 13.dp, vertical = 6.dp), color = Muted)
+                    Text("0.4", Modifier.padding(horizontal = 13.dp, vertical = 6.dp), color = Muted)
                 }
             }
         },
@@ -112,7 +137,7 @@ private fun TempRootApp(report: DeviceReport, onRefresh: () -> Unit) {
     ) { padding ->
         when (tab) {
             0 -> HomeScreen(report, onRefresh, Modifier.padding(padding))
-            1 -> TkScreen(report, Modifier.padding(padding))
+            1 -> TkScreen(logs, Modifier.padding(padding))
             2 -> FixScreen(Modifier.padding(padding))
             else -> MoreScreen(Modifier.padding(padding))
         }
@@ -173,35 +198,33 @@ private fun HomeScreen(report: DeviceReport, onRefresh: () -> Unit, modifier: Mo
 }
 
 @Composable
-private fun TkScreen(report: DeviceReport, modifier: Modifier = Modifier) {
-    val entries = listOf(
-        LogEntry("INFO", "Device detected: ${report.manufacturer} ${report.model}", "Android ${report.android} · API ${report.sdk}"),
-        LogEntry("INFO", "Kernel information collected", report.kernel),
-        LogEntry("INFO", "ABI list collected", report.abi),
-        LogEntry("WARN", "Root status is heuristic", report.root),
-        LogEntry("INFO", "Read-only diagnostics completed", "No system modifications were performed")
-    )
+private fun TkScreen(logs: List<LogEntry>, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboardManager.current
-    val raw = entries.joinToString("\n") { "[${it.level}] ${it.message} ${it.detail}" }
+    val raw = logs.joinToString("\\n") {
+        "[${it.timestamp}] [${it.level}] ${it.message} ${it.detail}".trim()
+    }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("TK · Журнал событий", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("События текущей диагностической сессии", color = Muted)
-        entries.forEach { entry ->
+        Text("Фактические события диагностической сессии · ${logs.size}", color = Muted)
+        logs.forEach { entry ->
             Surface(color = Panel, shape = RoundedCornerShape(16.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("[${entry.level}]  ${entry.message}",
                         color = when (entry.level) { "ERROR" -> Danger; "WARN" -> Warning; else -> Accent },
                         fontWeight = FontWeight.Bold)
-                    Text(entry.detail, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(entry.timestamp, color = Muted, style = MaterialTheme.typography.labelSmall)
+                    if (entry.detail.isNotBlank()) {
+                        Text(entry.detail, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
         OutlinedButton(onClick = { clipboard.setText(AnnotatedString(raw)) }, modifier = Modifier.fillMaxWidth()) {
             Text("Скопировать TK-журнал")
         }
-        Text("Важно: это реальные события диагностического прототипа, а не журнал установки root.",
+        Text("Журнал фиксирует только реально выполненную диагностику. Он не означает, что root был получен.",
             color = Muted, style = MaterialTheme.typography.labelSmall)
     }
 }
@@ -241,7 +264,7 @@ private fun MoreScreen(modifier: Modifier = Modifier) {
         Surface(color = Panel, shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Stroke)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("TempRoot 0.3", fontWeight = FontWeight.Bold)
+                Text("TempRoot 0.4", fontWeight = FontWeight.Bold)
                 Text("KernelSU ecosystem first · диагностика · TK · Fix Center", color = Muted)
                 Text("Поддержка KernelSU, KernelSU Next и SukiSU Ultra планируется через официальные совместимые интерфейсы.",
                     color = Muted, style = MaterialTheme.typography.bodySmall)
